@@ -45,6 +45,7 @@ private:
     static constexpr size_t kMaxCacheEntries = 100000;
     std::map<ChainKey, std::vector<StmtPtr>> chainCache_;
     std::set<ChainKey> chainInProgress_;
+    std::set<const Stmt*> triedStmts_;
 
     void tick() {
         if (--budget_ < 0) {
@@ -464,8 +465,10 @@ private:
             list.erase(list.begin() + first, list.begin() + last + 1);
             list.insert(list.begin() + first, replacement.begin(), replacement.end());
         }
-        // Recurse into compound statements for nested try ranges
+        // Recurse into compound statements for nested try ranges.
+        // Cached chains may share statement subtrees, so visit each node once.
         for (auto& s : list) {
+            if (!triedStmts_.insert(s.get()).second) continue;
             if (s->kind == StmtKind::If) {
                 insertTries(s->body, s->beginInsn, s->endInsn);
                 insertTries(s->elseBody, s->beginInsn, s->endInsn);
