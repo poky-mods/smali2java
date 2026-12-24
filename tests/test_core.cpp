@@ -104,8 +104,8 @@ static void testParserAndCFG() {
     CHECK(cfg.blockOfInsn(0) == 0);
 
     auto toks = tokenizeLine("const-string v0, \"hello, world\" # comment");
-    CHECK(toks.size() == 4);
-    CHECK(toks[3] == "\"hello, world\"");
+    CHECK(toks.size() == 3);
+    CHECK(toks[2] == "\"hello, world\"");
 }
 
 static void testConversion() {
