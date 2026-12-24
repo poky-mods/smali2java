@@ -72,7 +72,7 @@ def stream_logs(run_id, failed_only=True, repo=None, max_lines=200):
 
 
 def fetch_report(run_id, repo=None, dest="/tmp/s2j-ci-report"):
-    cmd = ["gh", "run", "download", str(run_id), "-n", "changes-report", "-D", dest, "--overwrite"]
+    cmd = ["gh", "run", "download", str(run_id), "-n", "changes-report", "-D", dest]
     if repo:
         cmd += ["--repo", repo]
     try:
@@ -93,7 +93,7 @@ def fetch_report(run_id, repo=None, dest="/tmp/s2j-ci-report"):
 
 
 def tail_progress(run_id, repo=None, limit=8):
-    cmd = ["gh", "run", "view", str(run_id), "--log"]
+    cmd = ["timeout", "12", "gh", "run", "view", str(run_id), "--log"]
     if repo:
         cmd += ["--repo", repo]
     try:
@@ -113,7 +113,7 @@ def tail_progress(run_id, repo=None, limit=8):
     finally:
         if proc.stdout:
             proc.stdout.close()
-        proc.wait(timeout=10)
+        proc.wait(timeout=15)
     for line in lines:
         print("  " + line.split("\t", 1)[-1], flush=True)
 
