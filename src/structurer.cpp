@@ -41,7 +41,7 @@ private:
     MethodContext& ctx_;
     std::vector<int> activeLoopExits_;
     int depth_ = 0;
-    long long budget_ = 200000;  // guard against pathological CFG structuring
+    long long budget_ = 2000000;  // guard against pathological CFG structuring
     std::map<ChainKey, std::vector<StmtPtr>> chainCache_;
     std::set<ChainKey> chainInProgress_;
 
