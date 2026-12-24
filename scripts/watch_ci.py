@@ -13,6 +13,7 @@ Examples:
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -72,6 +73,7 @@ def stream_logs(run_id, failed_only=True, repo=None, max_lines=200):
 
 
 def fetch_report(run_id, repo=None, dest="/tmp/s2j-ci-report"):
+    shutil.rmtree(dest, ignore_errors=True)
     cmd = ["gh", "run", "download", str(run_id), "-n", "changes-report", "-D", dest]
     if repo:
         cmd += ["--repo", repo]
