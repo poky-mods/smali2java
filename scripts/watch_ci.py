@@ -36,9 +36,8 @@ def latest_run(repo=None):
 
 
 def stream_logs(run_id, failed_only=True, repo=None, max_lines=200):
-    cmd = ["gh", "run", "view", str(run_id), "--log"]
-    if failed_only:
-        cmd.append("--log-failed")
+    cmd = ["gh", "run", "view", str(run_id)]
+    cmd.append("--log-failed" if failed_only else "--log")
     if repo:
         cmd += ["--repo", repo]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

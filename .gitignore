@@ -16,6 +16,7 @@ uploads/
 *.dex
 *.smali
 !tests/fixtures/*.smali
+!tests/fixtures/**/*.smali
 
 # IDE / tooling / local state
 .polydev/
