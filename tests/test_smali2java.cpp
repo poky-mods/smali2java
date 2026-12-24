@@ -136,12 +136,116 @@ static void testDecompileLoop() {
     assert(out.find("return v0;") != std::string::npos);
 }
 
+static void testDecompileConstructorAndFields() {
+    const std::string src = R"(.class public Ll/Box;
+.super Ljava/lang/Object;
+.source "Box.java"
+
+.field private value:I
+
+.method public constructor <init>(I)V
+    .registers 3
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+    iput p1, p0, Ll/Box;->value:I
+    return-void
+.end method
+
+.method public getValue()I
+    .registers 2
+    iget v0, p0, Ll/Box;->value:I
+    return v0
+.end method
+)";
+    std::string out = decompile(src, "Box.smali");
+    std::printf("--- ctor/fields ---\n%s\n", out.c_str());
+    assert(out.find("super();") != std::string::npos);
+    assert(out.find(".value = p1;") != std::string::npos);
+    assert(out.find("return this.value;") != std::string::npos);
+}
+
+static void testDecompileArrayAndString() {
+    const std::string src = R"(.class public Ll/Arr;
+.super Ljava/lang/Object;
+.source "Arr.java"
+
+.method public make()[Ljava/lang/String;
+    .registers 3
+    const/4 v0, 0x2
+    new-array v0, v0, [Ljava/lang/String;
+    const-string v1, "hello"
+    aput-object v1, v0, 0x0
+    return-object v0
+.end method
+)";
+    std::string out = decompile(src, "Arr.smali");
+    std::printf("--- array ---\n%s\n", out.c_str());
+    assert(out.find("new String[2]") != std::string::npos);
+    assert(out.find("\"hello\"") != std::string::npos);
+    assert(out.find("return v0;") != std::string::npos);
+}
+
+static void testDecompileSwitch() {
+    const std::string src = R"(.class public Ll/Sw;
+.super Ljava/lang/Object;
+.source "Sw.java"
+
+.method public pick(I)I
+    .registers 3
+    sparse-switch p1, :sswitch_data_0
+    const/4 v0, 0x0
+    return v0
+    :sswitch_0
+    const/4 v0, 0x1
+    return v0
+    :sswitch_1
+    const/4 v0, 0x2
+    return v0
+    :sswitch_data_0
+    .sparse-switch
+        0x1 -> :sswitch_0
+        0x2 -> :sswitch_1
+    .end sparse-switch
+.end method
+)";
+    std::string out = decompile(src, "Sw.smali");
+    std::printf("--- switch ---\n%s\n", out.c_str());
+    assert(out.find("switch (") != std::string::npos);
+    assert(out.find("case 1:") != std::string::npos);
+}
+
+static void testDecompileTryCatch() {
+    const std::string src = R"(.class public Ll/Try;
+.super Ljava/lang/Object;
+.source "Try.java"
+
+.method public run()V
+    .registers 3
+    :try_start_0
+    invoke-static {}, Ll/Helper;->go()V
+    :try_end_0
+    .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
+    return-void
+    :catch_0
+    move-exception v0
+    return-void
+.end method
+)";
+    std::string out = decompile(src, "Try.smali");
+    std::printf("--- try/catch ---\n%s\n", out.c_str());
+    assert(out.find("try {") != std::string::npos);
+    assert(out.find("catch (Exception ") != std::string::npos);
+}
+
 int main() {
     testDescriptor();
     testParser();
     testDecompileArithmetic();
     testDecompileBranch();
     testDecompileLoop();
+    testDecompileConstructorAndFields();
+    testDecompileArrayAndString();
+    testDecompileSwitch();
+    testDecompileTryCatch();
     std::puts("ALL TESTS PASSED");
     return 0;
 }
