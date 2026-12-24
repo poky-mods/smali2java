@@ -41,7 +41,8 @@ private:
     MethodContext& ctx_;
     std::vector<int> activeLoopExits_;
     int depth_ = 0;
-    long long budget_ = 2000000;  // guard against pathological CFG structuring
+    long long budget_ = 10000000;  // guard against pathological CFG structuring
+    static constexpr size_t kMaxCacheEntries = 8000;
     std::map<ChainKey, std::vector<StmtPtr>> chainCache_;
     std::set<ChainKey> chainInProgress_;
 
@@ -164,7 +165,7 @@ private:
             }
         }
         chainInProgress_.erase(key);
-        chainCache_[key] = out;
+        if (chainCache_.size() < kMaxCacheEntries) chainCache_[key] = out;
         return out;
     }
 
