@@ -132,19 +132,17 @@ void CFG::computeDomFrom(const std::vector<std::vector<int>>& preds, int root,
             if (b == root) continue;
             int newDom = -1;
             for (int p : preds[b]) {
-                if (outDom[p] == -1) continue;
-                if (newDom == -1) newDom = outDom[p];
-                else {
-                    // walk dominator chains to find common ancestor
-                    int a = outDom[p], c = newDom;
-                    while (a != c) {
-                        if (outDom[a] == -1) { a = root; break; }
-                        if (outDom[c] == -1) { c = root; break; }
-                        if (rank[a] > rank[c]) a = outDom[a];
-                        else c = outDom[c];
-                    }
-                    newDom = a;
+                if (outDom[p] == -1 && p != root) continue;
+                if (newDom == -1) { newDom = p; continue; }
+                // Walk dominator chains to find the nearest common dominator.
+                int a = p, c = newDom;
+                while (a != c) {
+                    if (outDom[a] == -1) { a = root; break; }
+                    if (outDom[c] == -1) { c = root; break; }
+                    if (rank[a] > rank[c]) a = outDom[a];
+                    else c = outDom[c];
                 }
+                newDom = a;
             }
             if (newDom != -1 && outDom[b] != newDom) {
                 outDom[b] = newDom;
