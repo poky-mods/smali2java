@@ -48,7 +48,11 @@ private:
 
     void tick() {
         if (--budget_ < 0) {
-            throw std::runtime_error("structuring budget exceeded (complex CFG)");
+            throw std::runtime_error(
+                "structuring budget exceeded (blocks=" + std::to_string(ctx_.cfg.size()) +
+                ", loops=" + std::to_string(ctx_.loops.size()) +
+                ", cached=" + std::to_string(chainCache_.size()) +
+                ", depth=" + std::to_string(depth_) + ")");
         }
     }
 
