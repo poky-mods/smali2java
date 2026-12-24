@@ -85,7 +85,8 @@ static void testOpcodes() {
 static void testParserAndCFG() {
     Diagnostics diag;
     ClassDecl cls;
-    CHECK(parseSmali(readFile("tests/fixtures/demo/Calculator.smali"), "Calculator.smali", cls, diag));
+    const std::string fixture = std::string(S2J_TEST_SOURCE_DIR) + "/tests/fixtures/demo/Calculator.smali";
+    CHECK(parseSmali(readFile(fixture), "Calculator.smali", cls, diag));
     CHECK(cls.desc == "Ldemo/Calculator;");
     CHECK(cls.fields.size() == 1);
     CHECK(cls.methods.size() == 4);
@@ -111,7 +112,8 @@ static void testConversion() {
     std::error_code ec;
     std::filesystem::remove_all("/tmp/s2j-test-out", ec);
     Smali2Java conv;
-    CHECK(conv.convertDirectory("tests/fixtures", "/tmp/s2j-test-out"));
+    const std::string fixturesDir = std::string(S2J_TEST_SOURCE_DIR) + "/tests/fixtures";
+    CHECK(conv.convertDirectory(fixturesDir, "/tmp/s2j-test-out"));
     std::string java = readFile("/tmp/s2j-test-out/demo/Calculator.java");
     CHECK(java.find("package demo;") != std::string::npos);
     CHECK(java.find("public class Calculator") != std::string::npos);
