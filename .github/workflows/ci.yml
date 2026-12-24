@@ -2,17 +2,131 @@ name: CI
 
 on:
   push:
+    branches: [ "**" ]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: g++
+            artifact: s2j-gcc
+          - compiler: clang++
+            artifact: s2j-clang
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DS2J_BUILD_TESTS=ON
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DS2J_BUILD_TESTS=ON -DCMAKE_CXX_COMPILER=${{ matrix.compiler }}
+
       - name: Build
-        run: cmake --build build -j2
-      - name: Test
+        run: cmake --build build --parallel 2
+
+      - name: Unit tests
         run: ctest --test-dir build --output-on-failure
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: build/s2j
+          if-no-files-found: error
+
+      - name: CLI fixture smoke test
+        run: |
+          mkdir -p /tmp/s2j-out
+          ./build/s2j -v tests/fixtures /tmp/s2j-out
+          test -f /tmp/s2j-out/demo/Calculator.java
+          grep -q "public class Calculator" /tmp/s2j-out/demo/Calculator.java
+          grep -q "for (" /tmp/s2j-out/demo/Calculator.java
+          grep -q "try {" /tmp/s2j-out/demo/Calculator.java
+
+      - name: Upload test log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.artifact }}
+          path: build/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore
+
+  corpus-diff:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Find last successful run
+        id: prev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prev=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId' || true)
+          echo "run_id=$prev" >> "$GITHUB_OUTPUT"
+          echo "Last successful run: ${prev:-none}"
+
+      - name: Download current binary
+        uses: actions/download-artifact@v4
+        with:
+          name: s2j-gcc
+          path: bin-new
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download baseline binary
+        id: baseline
+        if: steps.prev.outputs.run_id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: s2j-gcc
+          run-id: ${{ steps.prev.outputs.run_id }}
+          path: bin-old
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download smali corpus
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download corpus-v1 --pattern 'smali.zip' --dir corpus
+          unzip -q corpus/smali.zip -d corpus/smali
+
+      - name: Decompile corpus (current)
+        run: |
+          chmod +x bin-new/s2j
+          ./bin-new/s2j -v corpus/smali out-new 2> new.log || true
+          tail -n 3 new.log
+
+      - name: Decompile corpus (baseline)
+        if: steps.baseline.outcome == 'success'
+        run: |
+          chmod +x bin-old/s2j
+          ./bin-old/s2j -v corpus/smali out-old 2> old.log || true
+          tail -n 3 old.log
+
+      - name: Compare outputs and write report
+        run: |
+          python3 scripts/compare_runs.py \
+            --old out-old --new out-new --report report \
+            --old-run "${{ steps.prev.outputs.run_id }}" \
+            --new-run "$GITHUB_RUN_ID" \
+            --old-log old.log --new-log new.log
+
+      - name: Upload changes report
+        uses: actions/upload-artifact@v4
+        with:
+          name: changes-report
+          path: report/
+          if-no-files-found: error

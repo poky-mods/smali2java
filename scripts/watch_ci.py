@@ -1,50 +1,125 @@
 #!/usr/bin/env python3
-"""Watch the latest GitHub Actions CI run for this repo and print its logs."""
+"""Lightweight GitHub Actions CI watcher for smali2java.
+
+Uses the authenticated `gh` CLI, streams failure log lines without buffering
+entire logs in memory, and needs no third-party packages.
+
+Examples:
+    python3 scripts/watch_ci.py                 # watch latest run until done
+    python3 scripts/watch_ci.py --once          # show latest status + failures
+    python3 scripts/watch_ci.py --full          # include all job log lines
+"""
+
+import argparse
+import json
+import os
 import subprocess
 import sys
 import time
 
 
-def gh(*args):
-    return subprocess.run(
-        ["gh", *args], capture_output=True, text=True, check=False
+def gh_json(args, repo=None):
+    cmd = ["gh"] + args
+    if repo:
+        cmd += ["--repo", repo]
+    out = subprocess.check_output(cmd, text=True)
+    return json.loads(out)
+
+
+def latest_run(repo=None):
+    runs = gh_json(
+        ["run", "list", "--limit", "1", "--json",
+         "databaseId,status,conclusion,displayTitle,headSha,workflowName,url,createdAt"],
+        repo,
     )
-
-
-def latest_run():
-    r = gh("run", "list", "--limit", "1", "--json", "databaseId,status,conclusion,displayTitle")
-    if r.returncode != 0:
-        print(r.stderr, file=sys.stderr)
-        return None
-    import json
-    runs = json.loads(r.stdout or "[]")
     return runs[0] if runs else None
 
 
+def stream_logs(run_id, failed_only=True, repo=None, max_lines=200):
+    cmd = ["gh", "run", "view", str(run_id), "--log"]
+    if failed_only:
+        cmd.append("--log-failed")
+    if repo:
+        cmd += ["--repo", repo]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    shown = 0
+    keywords = ("error:", "fatal error", "undefined reference", "FAILED",
+                "Assertion", "Segmentation", "Aborted", "CMake Error",
+                "make: ***", "Traceback", "exit status")
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            if failed_only and not any(k in line for k in keywords):
+                continue
+            sys.stdout.write(line.rstrip()[:400] + "\n")
+            shown += 1
+            if shown >= max_lines:
+                sys.stdout.write(f"... truncated at {max_lines} lines\n")
+                break
+    finally:
+        if proc.stdout:
+            proc.stdout.close()
+        err = proc.stderr.read() if proc.stderr else ""
+        proc.wait()
+    if err.strip():
+        sys.stderr.write(err.strip()[:1000] + "\n")
+
+
+def fetch_report(run_id, repo=None, dest="/tmp/s2j-ci-report"):
+    cmd = ["gh", "run", "download", str(run_id), "-n", "changes-report", "-D", dest, "--overwrite"]
+    if repo:
+        cmd += ["--repo", repo]
+    try:
+        subprocess.check_call(cmd, stdout=subprocess.DEVNULL)
+    except subprocess.CalledProcessError:
+        print("No changes-report artifact for this run.", flush=True)
+        return
+    md = os.path.join(dest, "changes-report.md")
+    if os.path.isfile(md):
+        with open(md, "r", encoding="utf-8", errors="replace") as f:
+            print("--- changes report ---", flush=True)
+            for i, line in enumerate(f):
+                if i >= 40:
+                    print("... (full report in " + md + ")")
+                    break
+                sys.stdout.write(line)
+            sys.stdout.flush()
+
+
 def main():
-    deadline = time.time() + 600
-    seen = set()
-    while time.time() < deadline:
-        run = latest_run()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=None, help="owner/name (default: current git repo)")
+    ap.add_argument("--interval", type=float, default=10.0, help="poll interval in seconds")
+    ap.add_argument("--timeout", type=float, default=900.0, help="max seconds to watch")
+    ap.add_argument("--once", action="store_true", help="do not wait for completion")
+    ap.add_argument("--full", action="store_true", help="show all log lines, not just errors")
+    ap.add_argument("--report", action="store_true", help="download and show changes-report artifact")
+    ap.add_argument("--max-lines", type=int, default=200)
+    args = ap.parse_args()
+
+    start = time.monotonic()
+    while True:
+        run = latest_run(args.repo)
         if not run:
-            print("No CI runs found", file=sys.stderr)
+            print("No workflow runs found.", file=sys.stderr)
             return 1
         rid = run["databaseId"]
         status = run["status"]
-        print(f"run {rid}: {status} {run.get('conclusion') or ''} - {run.get('displayTitle')}", flush=True)
-        if status == "completed":
-            log = gh("run", "view", str(rid), "--log-failed")
-            if log.stdout.strip():
-                print(log.stdout[-12000:])
-            else:
-                log = gh("run", "view", str(rid), "--log")
-                print(log.stdout[-12000:])
-            return 0 if run.get("conclusion") == "success" else 1
-        if rid not in seen:
-            seen.add(rid)
-        time.sleep(5)
-    print("Timed out waiting for CI", file=sys.stderr)
-    return 1
+        conclusion = run.get("conclusion") or "-"
+        print(f"[{rid}] {run['workflowName']} | {status} | {conclusion} | {run['displayTitle']}", flush=True)
+        if status == "completed" or args.once:
+            if status == "completed" and conclusion != "success":
+                print("--- failure log highlights ---", flush=True)
+                stream_logs(rid, failed_only=not args.full, repo=args.repo, max_lines=args.max_lines)
+            elif args.full:
+                stream_logs(rid, failed_only=False, repo=args.repo, max_lines=args.max_lines)
+            if args.report and conclusion == "success":
+                fetch_report(rid, repo=args.repo)
+            return 0 if conclusion == "success" else 1
+        if time.monotonic() - start > args.timeout:
+            print("Timed out waiting for CI.", file=sys.stderr)
+            return 2
+        time.sleep(args.interval)
 
 
 if __name__ == "__main__":
