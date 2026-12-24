@@ -1,5 +1,5 @@
-#include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -16,6 +16,18 @@
 #include "s2j/writer.hpp"
 
 using namespace s2j;
+
+// Never compiled out, even in Release builds (-DNDEBUG).
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            std::fprintf(stderr, "CHECK FAILED %s:%d: %s\n", __FILE__,         \
+                         __LINE__, #cond);                                     \
+            std::abort();                                                      \
+        }                                                                      \
+    } while (0)
+
+#define STEP(name) std::fprintf(stderr, "[test_core] %s\n", name)
 
 static std::string readFile(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
@@ -113,9 +125,13 @@ static void testConversion() {
 }
 
 int main() {
+    std::puts("[t] descriptors");
     testDescriptors();
+    std::puts("[t] opcodes");
     testOpcodes();
+    std::puts("[t] parser+cfg");
     testParserAndCFG();
+    std::puts("[t] conversion");
     testConversion();
     std::puts("all tests passed");
     return 0;
