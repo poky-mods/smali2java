@@ -18,12 +18,19 @@ import sys
 import time
 
 
-def gh_json(args, repo=None):
+def gh_json(args, repo=None, retries=3):
     cmd = ["gh"] + args
     if repo:
         cmd += ["--repo", repo]
-    out = subprocess.check_output(cmd, text=True)
-    return json.loads(out)
+    for attempt in range(retries):
+        try:
+            out = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL)
+            return json.loads(out)
+        except (subprocess.CalledProcessError, ValueError):
+            if attempt == retries - 1:
+                raise
+            time.sleep(2 * (attempt + 1))
+    return []
 
 
 def latest_run(repo=None):

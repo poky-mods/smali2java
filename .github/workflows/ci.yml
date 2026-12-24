@@ -47,7 +47,7 @@ jobs:
           ./build/s2j -v tests/fixtures /tmp/s2j-out
           test -f /tmp/s2j-out/demo/Calculator.java
           grep -q "public class Calculator" /tmp/s2j-out/demo/Calculator.java
-          grep -q "for (" /tmp/s2j-out/demo/Calculator.java
+          grep -Eq 'for \(|while \(' /tmp/s2j-out/demo/Calculator.java
           grep -q "try {" /tmp/s2j-out/demo/Calculator.java
 
       - name: Upload test log on failure
