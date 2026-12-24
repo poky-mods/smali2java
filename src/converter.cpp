@@ -1,6 +1,7 @@
 #include "s2j/converter.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -89,15 +90,28 @@ bool Smali2Java::convertDirectory(const std::string& inDir, const std::string& o
     std::sort(inputs.begin(), inputs.end());
     // First pass: parse every class to build the project-wide hierarchy.
     size_t parseErrors = 0;
-    for (const auto& p : inputs) {
-        if (!parseAndStore(p.string())) parseErrors++;
+    for (size_t i = 0; i < inputs.size(); ++i) {
+        if (!parseAndStore(inputs[i].string())) parseErrors++;
+        if (options_.verbose && ((i + 1) % 100 == 0 || i + 1 == inputs.size())) {
+            std::fprintf(stderr, "[parse] %zu/%zu\n", i + 1, inputs.size());
+            std::fflush(stderr);
+        }
     }
     if (options_.verbose) {
         std::fprintf(stderr, "s2j: parsed %zu classes (%zu errors)\n", classes_.size(), parseErrors);
+        std::fflush(stderr);
     }
     // Second pass: decompile and write Java sources.
     size_t writeErrors = 0;
-    for (const auto& cls : classes_) {
+    const size_t total = classes_.size();
+    for (size_t idx = 0; idx < total; ++idx) {
+        const ClassDecl& cls = classes_[idx];
+        if (options_.verbose) {
+            std::fprintf(stderr, "[decompile] %zu/%zu %s (%zu methods)\n",
+                         idx + 1, total, cls.fileName.c_str(), cls.methods.size());
+            std::fflush(stderr);
+        }
+        const size_t failedBefore = stats_.failedMethods;
         std::string desc = cls.desc;
         std::string rel;
         if (desc.size() >= 2 && desc[0] == 'L') {
@@ -110,6 +124,11 @@ bool Smali2Java::convertDirectory(const std::string& inDir, const std::string& o
             rel = "Unknown.java";
         }
         if (!emitClass(cls, (fs::path(outDir) / rel).string())) writeErrors++;
+        if (options_.verbose && stats_.failedMethods > failedBefore) {
+            std::fprintf(stderr, "[unhandled] %s: %zu method(s) failed\n",
+                         cls.fileName.c_str(), stats_.failedMethods - failedBefore);
+            std::fflush(stderr);
+        }
     }
     stats_.warnings = diag_.warnings();
     if (options_.writeDiagnostics) {

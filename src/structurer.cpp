@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <set>
+#include <stdexcept>
 
 #include "s2j/opcodes.hpp"
 
@@ -36,6 +37,13 @@ private:
     MethodContext& ctx_;
     std::vector<int> activeLoopExits_;
     int depth_ = 0;
+    long long budget_ = 200000;  // guard against exponential CFG structuring
+
+    void tick() {
+        if (--budget_ < 0) {
+            throw std::runtime_error("structuring budget exceeded (complex CFG)");
+        }
+    }
 
     bool inEnclosingLoop(int b) const {
         return !ctx_.loopStack.empty() && ctx_.loopStack.back() == b;
@@ -67,6 +75,7 @@ private:
         std::set<int> seen;
         while (b >= 0 && b != follow && !ctx_.cfg.isHandler(b) && depth_ < 120 &&
                seen.insert(b).second) {
+            tick();
             if (ctx_.loops.count(b)) {
                 auto lit = ctx_.loops.find(b);
                 int after = -1;
@@ -385,6 +394,7 @@ private:
     }
 
     void insertTries(std::vector<StmtPtr>& list, int minInsn, int maxInsn) {
+        tick();
         for (const auto& g : groups()) {
             if (g.start < minInsn || g.end > maxInsn) continue;
             int first = -1, last = -1;

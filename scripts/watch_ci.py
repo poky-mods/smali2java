@@ -24,7 +24,7 @@ def gh_json(args, repo=None, retries=3):
         cmd += ["--repo", repo]
     for attempt in range(retries):
         try:
-            out = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL)
+            out = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL, timeout=20)
             return json.loads(out)
         except (subprocess.CalledProcessError, ValueError):
             if attempt == retries - 1:
@@ -76,7 +76,7 @@ def fetch_report(run_id, repo=None, dest="/tmp/s2j-ci-report"):
     if repo:
         cmd += ["--repo", repo]
     try:
-        subprocess.check_call(cmd, stdout=subprocess.DEVNULL)
+        subprocess.check_call(cmd, stdout=subprocess.DEVNULL, timeout=30)
     except subprocess.CalledProcessError:
         print("No changes-report artifact for this run.", flush=True)
         return
@@ -92,6 +92,32 @@ def fetch_report(run_id, repo=None, dest="/tmp/s2j-ci-report"):
             sys.stdout.flush()
 
 
+def tail_progress(run_id, repo=None, limit=8):
+    cmd = ["gh", "run", "view", str(run_id), "--log"]
+    if repo:
+        cmd += ["--repo", repo]
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    except OSError:
+        return
+    lines = []
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            if any(k in line for k in ("[decompile]", "[unhandled]", "[parse]", "s2j: ")):
+                lines.append(line.rstrip()[:300])
+                if len(lines) > limit:
+                    lines.pop(0)
+    except subprocess.TimeoutExpired:
+        pass
+    finally:
+        if proc.stdout:
+            proc.stdout.close()
+        proc.wait(timeout=10)
+    for line in lines:
+        print("  " + line.split("\t", 1)[-1], flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=None, help="owner/name (default: current git repo)")
@@ -100,6 +126,7 @@ def main():
     ap.add_argument("--once", action="store_true", help="do not wait for completion")
     ap.add_argument("--full", action="store_true", help="show all log lines, not just errors")
     ap.add_argument("--report", action="store_true", help="download and show changes-report artifact")
+    ap.add_argument("--tail", action="store_true", help="show latest corpus progress while running")
     ap.add_argument("--max-lines", type=int, default=200)
     args = ap.parse_args()
 
@@ -125,6 +152,11 @@ def main():
         if time.monotonic() - start > args.timeout:
             print("Timed out waiting for CI.", file=sys.stderr)
             return 2
+        if args.tail:
+            try:
+                tail_progress(rid, repo=args.repo)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+                pass
         time.sleep(args.interval)
 
 

@@ -68,6 +68,7 @@ jobs:
   corpus-diff:
     needs: build-and-test
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     permissions:
       contents: read
       actions: read
@@ -113,15 +114,27 @@ jobs:
       - name: Decompile corpus (current)
         run: |
           chmod +x bin-new/s2j
-          ./bin-new/s2j -v corpus/smali out-new 2> new.log || true
-          tail -n 3 new.log
+          stdbuf -oL -eL ./bin-new/s2j -v corpus/smali out-new 2>&1 | tee new.log || true
+          echo "--- last progress ---"
+          tail -n 5 new.log
 
       - name: Decompile corpus (baseline)
         if: steps.baseline.outcome == 'success'
         run: |
           chmod +x bin-old/s2j
-          ./bin-old/s2j -v corpus/smali out-old 2> old.log || true
-          tail -n 3 old.log
+          stdbuf -oL -eL ./bin-old/s2j -v corpus/smali out-old 2>&1 | tee old.log || true
+          echo "--- last progress ---"
+          tail -n 5 old.log
+
+      - name: Upload corpus logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-logs
+          path: |
+            new.log
+            old.log
+          if-no-files-found: ignore
 
       - name: Compare outputs and write report
         run: |

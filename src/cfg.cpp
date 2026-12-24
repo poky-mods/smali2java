@@ -179,7 +179,7 @@ void CFG::computePostDominators() {
     std::vector<std::vector<int>> preds(n + 1); // predecessors in reversed graph = original succ
     for (int i = 0; i < n; ++i) {
         for (int s : blocks_[i].succ) preds[i].push_back(s);
-        if (blocks_[i].succ.empty() || !blocks_[i].isReachable) preds[vexit].push_back(i);
+        if (blocks_[i].succ.empty() || !blocks_[i].isReachable) preds[i].push_back(vexit);
     }
     std::vector<int> dom, idom, rank(n + 1, 0);
     for (int i = 0; i < n; ++i) rank[i] = n - blocks_[i].rpo;

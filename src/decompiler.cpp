@@ -1,5 +1,6 @@
 #include "s2j/decompiler.hpp"
 
+#include <cstdio>
 #include <set>
 
 #include "analysis.hpp"
@@ -88,6 +89,9 @@ bool Decompiler::decompile(ClassDecl& cls, Diagnostics& diag, Stats* stats) {
         } catch (const std::exception& ex) {
             m.error = ex.what();
             diag.error(cls.fileName, 0, "decompile " + m.name + ": " + m.error);
+            std::fprintf(stderr, "[unhandled] %s::%s: %s\n",
+                         cls.fileName.c_str(), m.name.c_str(), m.error.c_str());
+            std::fflush(stderr);
             if (stats) stats->failedMethods++;
         }
     }
