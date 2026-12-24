@@ -42,7 +42,7 @@ private:
     std::vector<int> activeLoopExits_;
     int depth_ = 0;
     long long budget_ = 10000000;  // guard against pathological CFG structuring
-    static constexpr size_t kMaxCacheEntries = 8000;
+    static constexpr size_t kMaxCacheEntries = 100000;
     std::map<ChainKey, std::vector<StmtPtr>> chainCache_;
     std::set<ChainKey> chainInProgress_;
 
