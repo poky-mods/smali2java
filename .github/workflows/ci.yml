@@ -50,6 +50,13 @@ jobs:
           grep -Eq 'for \(|while \(' /tmp/s2j-out/demo/Calculator.java
           grep -q "try {" /tmp/s2j-out/demo/Calculator.java
 
+      - name: Print generated fixture on failure
+        if: failure()
+        run: |
+          if [ -f /tmp/s2j-test-out/demo/Calculator.java ]; then
+            cat /tmp/s2j-test-out/demo/Calculator.java
+          fi
+
       - name: Upload test log on failure
         if: failure()
         uses: actions/upload-artifact@v4
