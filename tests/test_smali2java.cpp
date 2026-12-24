@@ -52,7 +52,7 @@ static void testParser() {
     return v1
 .end method
 )";
-    ClassInfo cls;
+    ClassDecl cls;
     Diagnostics diag;
     assert(parseSmali(src, "Foo.smali", cls, diag));
     assert(cls.desc == "Ll/Foo;");
