@@ -6,6 +6,8 @@
 #include <map>
 #include <set>
 #include <stdexcept>
+#include <tuple>
+#include <vector>
 
 #include "s2j/opcodes.hpp"
 
@@ -34,15 +36,24 @@ public:
     }
 
 private:
+    using ChainKey = std::tuple<int, int, int, std::vector<int>>;
+
     MethodContext& ctx_;
     std::vector<int> activeLoopExits_;
     int depth_ = 0;
-    long long budget_ = 200000;  // guard against exponential CFG structuring
+    long long budget_ = 200000;  // guard against pathological CFG structuring
+    std::map<ChainKey, std::vector<StmtPtr>> chainCache_;
+    std::set<ChainKey> chainInProgress_;
 
     void tick() {
         if (--budget_ < 0) {
             throw std::runtime_error("structuring budget exceeded (complex CFG)");
         }
+    }
+
+    ChainKey chainKey(int b, int follow) const {
+        int loop = ctx_.loopStack.empty() ? -1 : ctx_.loopStack.back();
+        return ChainKey(b, follow, loop, activeLoopExits_);
     }
 
     bool inEnclosingLoop(int b) const {
@@ -71,6 +82,10 @@ private:
     }
 
     std::vector<StmtPtr> chain(int b, int follow) {
+        ChainKey key = chainKey(b, follow);
+        auto cit = chainCache_.find(key);
+        if (cit != chainCache_.end()) return cit->second;
+        if (!chainInProgress_.insert(key).second) return {};
         std::vector<StmtPtr> out;
         std::set<int> seen;
         while (b >= 0 && b != follow && !ctx_.cfg.isHandler(b) && depth_ < 120 &&
@@ -148,6 +163,8 @@ private:
                 b = fall;
             }
         }
+        chainInProgress_.erase(key);
+        chainCache_[key] = out;
         return out;
     }
 
