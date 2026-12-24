@@ -32,14 +32,13 @@
     const/4 v1, 0x0
 
     :goto_loop
-    if-le v1, p1, :cond_done
+    if-ge v1, p1, :cond_body
+    return v0
 
+    :cond_body
     add-int v0, v0, v1
     add-int/lit8 v1, v1, 0x1
     goto :goto_loop
-
-    :cond_done
-    return v0
 .end method
 
 .method public safeParse(Ljava/lang/String;)I
