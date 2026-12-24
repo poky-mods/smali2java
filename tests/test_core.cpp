@@ -120,6 +120,9 @@ static void testConversion() {
     CHECK(java.find("super();") != std::string::npos);
     CHECK(java.find("base") != std::string::npos);
     CHECK(java.find(" + ") != std::string::npos);
+    if (java.find("while (") == std::string::npos && java.find("for (") == std::string::npos) {
+        std::fprintf(stderr, "--- generated Calculator.java ---\n%s\n", java.c_str());
+    }
     CHECK(java.find("while (") != std::string::npos || java.find("for (") != std::string::npos);
     CHECK(java.find("try {") != std::string::npos);
     CHECK(java.find("catch (NumberFormatException") != std::string::npos);
