@@ -1,0 +1,27 @@
+# Build artifacts
+build/
+build-*/
+cmake-build-*/
+*.o
+*.a
+*.so
+*.exe
+
+# Large input/output corpora and archives
+smali_input/
+java_out/
+uploads/
+*.zip
+*.apk
+*.dex
+*.smali
+!tests/fixtures/*.smali
+
+# IDE / tooling / local state
+.polydev/
+.base/
+.git/local_commits.json
+scratch_*
+__pycache__/
+*.pyc
+.venv/
